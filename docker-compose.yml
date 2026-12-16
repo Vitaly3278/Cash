@@ -1,0 +1,18 @@
+services:
+  navigator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: navigator-dnya:local
+    init: true
+    ports:
+      - "${NAVIGATOR_CONTAINER_PORT:-8080}:8000"
+    environment:
+      NAVIGATOR_PORT: "8000"
+      NAVIGATOR_DB: /var/lib/navigator/navigator.sqlite3
+    volumes:
+      - navigator-data:/var/lib/navigator
+    restart: unless-stopped
+
+volumes:
+  navigator-data:

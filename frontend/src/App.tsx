@@ -72,7 +72,7 @@ export function App() {
     activeDay.current = date;
     currentDay.current = date;
     setSelecting(viewGeneration.current + 1);
-    setSelected(date); setActiveArticle(null);
+    setSelected(date); currentDay.current = date; setActiveArticle(null);
     dayRequests.current.forEach(c => c.abort());
     const controller = new AbortController();
     dayRequests.current.set(date, controller);
@@ -114,7 +114,14 @@ export function App() {
           api<{ today: string }>('/api/health', {}, controller.signal),
           api<FeedInfo>('/api/news/status', {}, controller.signal),
         ]);
-        if (generation !== profileRequest.current) return;
+        // В StrictMode cleanup помечает effect отменённым. Completed-ответ
+        // только этого потока нужно отбросить; остальные загрузки диапазона
+        // должны получить snapshot дня, особенно при смене UTC даты.
+        if (controller.signal.aborted) return;
+        // Серверный день может отличаться от локального. Сразу ставим дату
+        // API в календарь; иначе он формирует диапазон до другого дня.
+        // Семантика выбора дня и расчёт гороскопа здесь не меняются.
+        setSelected(health.today); currentDay.current = health.today;
         setProfile(me); setToday(health.today); setProfileError(null);
         activeDay.current = health.today;
         const loadView = () => api<NewsView>(`/api/adaptation?date=${health.today}`, {}, controller.signal).then(value => {
