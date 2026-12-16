@@ -1,0 +1,13 @@
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+.vite/
+data/*.sqlite3*
+.env
+.env.*
+dsh-ai-history/
