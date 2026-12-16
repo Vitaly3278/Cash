@@ -18,6 +18,8 @@ from .news.fetch_feed import FeedClient, public_article
 from .news.sources import FEEDS
 from .news.normalize import FeedError
 from .personalization import DEFAULT_WEIGHTS, rank_articles, update_weights
+from .leisure import TAROT, POSITIONS, take_card, draw_seed, roll_face
+from .zodiac import horoscope, calendar_sign
 
 
 def build_app(store_path: str | None = None, feed_client: FeedClient | None = None,
@@ -188,6 +190,80 @@ def build_app(store_path: str | None = None, feed_client: FeedClient | None = No
     def refresh_news():
         started = begin_refresh()
         return {"state": "checking" if started or refresh_lock.locked() else "idle", "message": "Обновляем ленты изданий; уже запущенная проверка продолжится"}
+
+    def tarot_view(chosen: date, cards: list[dict]) -> dict:
+        drawn = []
+        # Хронологический порядок сохраняет первые три вытянутые карты на своих местах.
+        for i, card in enumerate(cards):
+            number, title, theme, direct, reverse = TAROT[card["card_index"]]
+            place = card["position"]
+            label = POSITIONS.get(place, "Из колоды" if place.startswith("extra:") else "Дополнительная карта")
+            drawn.append({"number": number, "title": title, "theme": theme, "text": reverse if card["reversed"] else direct,
+                          "reversed": bool(card["reversed"]), "position": place, "position_label": label, "ordinal": i + 1})
+        return {"selected_date": chosen.isoformat(), "effect": "tarot", "kind": "развлечение", "remaining": 22 - len(cards),
+                "total": 22, "cards": drawn, "next_position": POSITIONS.get(("up", "core", "ahead")[len(cards)]) if len(cards) < 3 else None,
+                "completed": len(cards) >= 3, "exhausted": len(cards) >= 22}
+
+    @app.get("/api/leisure/reading")
+    def reading(date: str = ""):
+        chosen = day(date)
+        born = parse_date(store.profile()["birth_date"], today_value())
+        sign = calendar_sign(born)
+        prediction = horoscope(chosen, born, sign)
+        prediction["zodiac"] = sign
+        prediction["zodiac_label"] = f"Развлечение · группа по дате рождения: {sign}" if sign else "Развлекательная подсказка · без знака"
+        cards = store.tarot_cards(chosen)
+        return {"selected_date": chosen.isoformat(), "prediction": prediction, "tarot": tarot_view(chosen, cards),
+                "reset_available": len(cards) > 0,
+                "dice": {"last": store.last_die(chosen), "remaining": store.dice_left(chosen), "faces": 6}}
+
+    # Один ключ повторной попытки = одна логическая карта/бросок. Состояние
+    # сохраняется до ответа; после сетевой ошибки клиент может безопасно повторить.
+    action_lock = threading.Lock()
+    actions: dict[tuple[str, str, str], dict] = {}
+
+    def action_key(request: Request, date: str, kind: str) -> tuple[str, str, str]:
+        return (kind, date, request.headers.get("x-navigator-request", '')[:80])
+
+    @app.post("/api/leisure/tarot")
+    def open_tarot(request: Request, date: str = ""):
+        chosen = day(date)
+        key = action_key(request, chosen.isoformat(), "tarot")
+        with action_lock:
+            if key[2] and key in actions:
+                return actions[key]
+            _, cards = store.draw_tarot(chosen, draw_seed(), take_card, db_time(now_utc()))
+            view = tarot_view(chosen, cards)
+            view["drawn"] = len(cards) > 0 and view["cards"][-1]["ordinal"] == len(cards)
+            if key[2]:
+                actions[key] = view
+                if len(actions) > 256:
+                    actions.pop(next(iter(actions)))
+            return view
+
+    @app.post("/api/leisure/tarot/reset")
+    def clear_tarot(date: str = ""):
+        chosen = day(date)
+        store.clear_tarot(chosen)
+        return tarot_view(chosen, [])
+
+    @app.post("/api/leisure/dice")
+    def roll_die(request: Request, date: str = ""):
+        chosen = day(date)
+        key = action_key(request, chosen.isoformat(), "dice")
+        with action_lock:
+            if key[2] and key in actions:
+                return actions[key]
+            face = roll_face(draw_seed())
+            result, left, drawn = store.take_die(chosen, face, db_time(now_utc()))
+            answer = {"selected_date": chosen.isoformat(), "effect": "dice", "kind": "развлечение",
+                      "value": result if drawn else None, "remaining": left, "faces": 6, "drawn": drawn,
+                      "message": None if drawn else "На этот день броски уже исчерпаны. Выберите другой день или начните новый день."}
+            if key[2]:
+                actions[key] = answer
+                if len(actions) > 256:
+                    actions.pop(next(iter(actions)))
+            return answer
 
     def get_params_body() -> dict:
         row = store.adaptation()

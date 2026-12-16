@@ -1,0 +1,50 @@
+/* Ритуалы дня: визуально отдельные от новостей, без внешних картинок и загрузки тайплайнов. */
+.leisure-row{--ritual-deep:#562f3e;--ritual-cream:#f7ecdb;--ritual-muted:#a59272;margin-top:38px;scroll-margin-top:90px}
+.leisure-heading{display:flex;align-items:end;justify-content:space-between;gap:26px;margin-bottom:17px}
+.leisure-heading h2{margin-top:8px;font-size:clamp(28px,2.6vw,35px)}
+.leisure-heading h2 em{font-family:Lora,Georgia,serif;letter-spacing:-.03em}
+.leisure-heading>p{max-width:260px;text-align:right;line-height:1.9;font-size:11px;padding-bottom:5px}
+.leisure-grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(190px,.7fr) minmax(0,1.9fr);gap:18px;align-items:stretch}
+.leisure-card,.horoscope-card{position:relative;overflow:hidden;isolation:isolate;border-radius:24px;padding:24px;box-shadow:0 4px 18px #3f3b3610;min-width:0}
+.small-card-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px 12px;margin-bottom:17px}
+.leisure-badge{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;white-space:nowrap;opacity:.71}
+.horoscope-card{background:linear-gradient(150deg,#526c5c,#2b493c);color:#f7edda;border:1px solid #2c473a}
+.horoscope-card .eyebrow,.horoscope-card .leisure-badge{color:#d3ddc3;position:relative;z-index:1}
+.horoscope-decoration{position:absolute;z-index:-1;color:#eac89c;font-family:Georgia,serif;line-height:1;right:0;top:12px;font-size:173px;opacity:.14;transform:rotate(18deg)}
+.horoscope-kicker{color:#e3c59e;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;margin-top:5px}
+.horoscope-card h3{font-size:30px;line-height:1.11;margin-top:12px;max-width:245px;letter-spacing:-.035em}
+.horoscope-copy{margin-top:16px;color:#f1eee2;font-size:13px;line-height:1.78;max-width:315px}
+.horoscope-note{margin-top:19px;border-top:1px solid #ffffff2a;padding-top:16px;font-size:10px;line-height:1.8;color:#e6e1c9;max-width:305px}
+.horoscope-card .card-caption{margin-top:16px;font-size:9px;line-height:1.7;letter-spacing:.04em;color:#e2d9b6}
+.horoscope-card .skeleton span{background:linear-gradient(100deg,#ffffff13,#ffffff38,#ffffff13)}
+.dice-card{background:var(--ritual-cream);border:1px solid #ecdfc9;color:#4f3f36;display:flex;flex-direction:column;align-items:stretch;box-shadow:0 4px 18px #40362a0a}
+.dice-card .eyebrow,.dice-card .leisure-badge{color:#846650}
+.dice-card h3{font-size:25px;letter-spacing:-.035em;line-height:1.18}
+.die-stage{width:74px;height:74px;display:grid;place-items:center;border-radius:17px;background:#fdf7ec;border:1px solid #f6ecdc;box-shadow:0 0 0 5px #fbf1e2,0 5px 10px #7c5c3a19;transform:rotate(-5deg);margin:23px auto 20px}
+.die-value{font-size:69px;line-height:1;color:#77453c}
+.die-placeholder{color:#c2ab89;font-family:Lora,Georgia,serif;font-weight:500;font-size:38px}
+.dice-card .skeleton{width:37px;min-width:0;margin:0;padding:0}.dice-card .skeleton span{background:#ead7bc}
+.leisure-copy{font-size:11px;line-height:1.8;color:#857167}
+.tarot-card{background:#fdf9f3;color:#463b36;border:1px solid #e6d9d0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:center;gap:8px 16px;box-shadow:0 4px 18px #40362a0c}
+.tarot-card .small-card-top{grid-column:1 / -1;width:100%}
+.tarot-card .eyebrow,.tarot-card .leisure-badge{color:#7b545d}.tarot-card .leisure-badge{color:#86746a}
+.tarot-card h3{font-size:25px;line-height:1.2;letter-spacing:-.035em}
+.tarot-card>.leisure-copy{max-width:260px}
+.tarot-counter{font-size:10px;letter-spacing:.02em;color:#8b675a;justify-self:end;background:#f3e7da;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.tarot-deck{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:8px;min-width:0;align-items:stretch}
+.tarot-spread{min-width:0;width:100%;display:flex;flex-direction:column;gap:7px}.tarot-deck>.tarot-card-lined{min-width:0;margin:0}
+.tarot-position{font-family:Manrope,Arial,sans-serif;font-size:9px;letter-spacing:0;color:#665858;font-weight:600;width:100%;line-height:1.6;padding:0;margin:0}
+.tarot-back,.tarot-card-lined{border-radius:11px;min-height:146px;flex:1;width:100%}
+.tarot-back{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;background:repeating-linear-gradient(135deg,#482d3c 0,#482d3c 4px,#543849 4px,#543849 5px);color:#d8b28d;box-shadow:inset 0 0 0 4px #482d3c,inset 0 0 0 5px #b18d7344,0 3px 8px #301a2618}
+.tarot-back>span{font:normal 29px Lora,Georgia,serif;opacity:.95}.tarot-back small{font-size:8px;letter-spacing:.03em;color:#e2c4a2;text-align:center;max-width:90%;line-height:1.55}.tarot-back.next-in-line{outline:1px dashed #ae765f;outline-offset:3px}
+.tarot-card-lined{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;background:linear-gradient(155deg,#fffef9,#f0e7d9);box-shadow:inset 0 0 0 1px #dbcbbb,inset 0 0 0 4px #fefeef,0 3px 8px #5c48391a;border-radius:8px;animation:dealt .24s ease-out}
+@keyframes dealt{from{opacity:.15;transform:translateY(-8px) rotate(-2deg)}to{opacity:1;transform:none}}
+.card-label{display:flex;justify-content:space-between;gap:2px;width:100%;font-size:7px;line-height:1.5;color:#8a7467;font-weight:600;text-align:left;padding:0 1px}
+.card-label>span:last-child{text-align:right;color:#8c5b58}.card-sun{color:#a86644;font-size:23px;line-height:1.2;margin-top:3px}.tarot-card-lined h4{font:500 20px/1.15 Lora,Georgia,serif;letter-spacing:-.03em;color:#493d38}.card-theme{font-size:8px;line-height:1.35;color:#92765d;font-weight:600}.card-meaning{font-size:10px;line-height:1.65;color:#655550;text-align:left;margin-top:5px;hyphens:auto}.tarot-card-lined.reversed .card-sun{transform:rotate(180deg);display:inline-block}.tarot-card-lined.reversed{box-shadow:inset 0 0 0 1px #c5ad9c,inset 0 0 0 4px #fbf1e7,0 3px 8px #5c48391a}
+.tarot-actions{grid-column:1 / -1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:5px}.tarot-actions .outline-button{border-color:#dfc9c0;background:#f5ede5;color:#5d3847;border-radius:9px;font-size:10px;padding:9px 13px}.tarot-actions .text-button{color:#84546a;font-size:9px;text-decoration-color:#b88b9c}.tarot-actions .outline-button:disabled,.tarot-actions .text-button:disabled{opacity:.6}.dice-card .dice-button{width:100%;font-size:10px;padding:10px 12px;margin-top:11px;border-color:#dac6ad;background:#fff9ef;color:#674839}.dice-card .dice-button:disabled{background:#f4e8d8;color:#a28e79;opacity:1}.dice-card>.leisure-rule{margin-top:10px}
+.leisure-rule{font-size:9px;line-height:1.75;color:#98816d;margin:0}.dice-card .leisure-copy{margin-top:0}.dice-card h3{min-height:60px;display:flex;align-items:end}.dice-card .dice-button{margin-bottom:0}
+.day-literacy{display:flex;align-items:center;justify-content:center;gap:11px;margin:15px 0 0;color:#897e69;text-align:left;padding:0 15px}.day-literacy .spark{font-size:26px;color:#b99272}.day-literacy p{font-size:10px;line-height:1.85;max-width:760px}.day-literacy strong{font-weight:600;color:#706450}.leisure-error{margin-bottom:11px}.leisure-error .notice{background:#fff6ef;border-color:#e6c7b4;color:#774d38}
+.sidenote{padding:5px 10px 0 3px;display:flex;align-items:flex-start;gap:11px;color:#71806a}.sidenote p{font-size:10px;line-height:1.85;color:#75826e;margin-top:5px}.sidenote .eyebrow{font-size:8px;color:#708368}.sidebar-note-mark{font-size:30px;color:#b28c65;line-height:1.35}
+@media(max-width:1050px){.leisure-grid{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}.tarot-card{grid-column:1/-1}.tarot-card>.leisure-copy{max-width:420px}.tarot-spread{max-width:180px}.topbar-inner{gap:15px}.top-links{gap:16px}.top-links a{white-space:nowrap}.brand{flex:none}}
+@media(max-width:680px){.leisure-row{margin-top:29px}.leisure-heading{align-items:flex-start;display:block;margin-bottom:16px}.leisure-heading>p{text-align:left;max-width:250px;margin:10px 0 0;line-height:1.6;font-size:10px}.leisure-heading h2{font-size:28px}.leisure-grid{grid-template-columns:minmax(0,1fr);gap:15px}.leisure-card,.horoscope-card{padding:23px 22px}.horoscope-card h3{font-size:31px;max-width:270px}.horoscope-copy,.horoscope-note{max-width:300px}.horoscope-decoration{font-size:196px;right:0;top:2px}.dice-card h3{min-height:0}.die-stage{margin:18px auto 13px}.tarot-card{grid-column:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px 9px}.tarot-card>.leisure-copy{grid-column:1/-1}.tarot-counter{font-size:8px;padding:5px 8px}.tarot-card h3{font-size:24px}.tarot-deck{gap:7px}.tarot-spread{min-width:0;width:100%;gap:6px}.tarot-spread .tarot-position{font-size:8px;line-height:1.5}.tarot-back,.tarot-card-lined{min-height:173px}.tarot-back small{font-size:7px}.card-sun{font-size:22px}.tarot-card-lined{padding:6px 4px}.tarot-card-lined h4{font-size:18px}.card-meaning{font-size:9px;line-height:1.6;margin-top:4px}.card-label{font-size:6px;line-height:1.6}.card-label>span:first-child{max-width:53px}.tarot-actions{align-items:flex-start;gap:8px;row-gap:8px}.tarot-actions .outline-button{font-size:9px}.tarot-card{padding-top:23px}.day-literacy{padding:0 3px;align-items:flex-start;justify-content:flex-start}.sidenote{padding-left:8px}.leisure-rule{font-size:9px;line-height:1.75}}
+@media print{.topbar{position:static}.tarot-card-lined{animation:none}}@media(prefers-reduced-motion:reduce){.tarot-card-lined{animation:none}}

@@ -6,9 +6,10 @@ import { Arrow, Settings } from './components/Icons';
 import { CalendarTile } from './components/CalendarTile';
 import { HabitsTile } from './components/HabitsTile';
 import { NewsTile } from './components/NewsTile';
+import { LeisureTiles } from './components/LeisureTiles';
 import { Notice } from './components/Notice';
 import { ProfileDialog } from './components/ProfileDialog';
-import type { Article, FeedInfo, Habits, NewsView, Profile, Rating } from './types';
+import type { Article, FeedInfo, Habits, LeisureReading, NewsView, Profile, Rating } from './types';
 import { tropicalSunSign } from './zodiac';
 
 export function App() {
@@ -21,6 +22,9 @@ export function App() {
   const [newsView, setNewsView] = useState<NewsView | null>(null);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState<string | null>(null);
+  const [leisure, setLeisure] = useState<LeisureReading | null>(null);
+  const [leisureLoading, setLeisureLoading] = useState(true);
+  const [leisureError, setLeisureError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [modal, setModal] = useState<'profile' | 'adaptation' | null>(null);
@@ -73,14 +77,19 @@ export function App() {
     const controller = new AbortController();
     dayRequests.current.set(date, controller);
     setHabitsLoading(true); setHabitsError(null); setNewsLoading(true); setNewsError(null);
+    setLeisure(null); setLeisureLoading(true); setLeisureError(null);
     const generation = ++viewGeneration.current;
     const ticket = ++profileRequest.current;
-    const [habitResult, newsResult, profileResult] = await Promise.allSettled([
+    const [habitResult, newsResult, profileResult, leisureResult] = await Promise.allSettled([
       api<Habits>(`/api/habits?date=${date}`, {}, controller.signal),
       api<NewsView>(`/api/adaptation?date=${date}`, {}, controller.signal),
       api<Profile>(`/api/profile?date=${date}`, {}, controller.signal),
+      api<LeisureReading>(`/api/leisure/reading?date=${date}`, {}, controller.signal),
     ]);
     if (generation !== viewGeneration.current) return;
+    if (leisureResult.status === 'fulfilled') setLeisure(leisureResult.value);
+    else if (!controller.signal.aborted) setLeisureError(leisureResult.reason instanceof Error ? leisureResult.reason.message : 'Не удалось получить развлечения дня');
+    setLeisureLoading(false);
     if (habitResult.status === 'fulfilled') { setHabits(habitResult.value); loadedHabitsDate.current = date; }
     else if (!controller.signal.aborted) setHabitsError(habitResult.reason instanceof Error ? habitResult.reason.message : 'Не удалось загрузить привычки');
     if (newsResult.status === 'fulfilled') { setNewsView(newsResult.value); loadedNewsDate.current = date; setAdapting(false); setAdaptError(null); }
@@ -121,20 +130,24 @@ export function App() {
           await post('/api/news/refresh', {}, undefined, { 'X-Navigator-Refresh': 'manual' });
           setRefreshing(true);
         } catch { setRefreshing(false); }
-        const [habitResult, dayProfile] = await Promise.allSettled([
+        const [habitResult, dayProfile, _loadedNews, leisureResult] = await Promise.allSettled([
           api<Habits>(`/api/habits?date=${health.today}`, {}, controller.signal),
           api<Profile>(`/api/profile?date=${health.today}`, {}, controller.signal),
           loadView(),
+          api<LeisureReading>(`/api/leisure/reading?date=${health.today}`, {}, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setNewsLoading(false);
         if (habitResult.status === 'fulfilled') { setHabits(habitResult.value); loadedHabitsDate.current = health.today; }
         else setHabitsError(habitResult.reason instanceof Error ? habitResult.reason.message : 'Не удалось загрузить привычки');
         if (dayProfile.status === 'fulfilled') setProfile(dayProfile.value);
+        setLeisureLoading(false);
+        if (leisureResult.status === 'fulfilled') { setLeisure(leisureResult.value); setLeisureError(null); }
+        else setLeisureError(leisureResult.reason instanceof Error ? leisureResult.reason.message : 'Не удалось загрузить развлечения дня');
         setHabitsLoading(false);
       } catch (error) {
         if (!controller.signal.aborted) setProfileError(error instanceof Error ? error.message : 'Не удалось подключиться к приложению');
-        setNewsLoading(false); setHabitsLoading(false);
+        setNewsLoading(false); setHabitsLoading(false); setLeisureLoading(false);
       } finally { if (!controller.signal.aborted) setProfileLoading(false); }
     })();
     // Как и у HTTP-запросов, смена режима не должна отменять сам запуск
@@ -223,6 +236,7 @@ export function App() {
     // После профиля подгружаем только новости и их проекцию; состояние открытого
     // диалога не должно зависеть от гонки с более ранним ответом GET /api/profile.
     if (loadedNewsDate.current === value.selected_date) await loadNews(value.selected_date, true);
+    void retryLeisure();
   };
 
   const confirmProfile = async (value: Profile) => {
@@ -233,6 +247,9 @@ export function App() {
     await loadNews(selected, true);
   };
 
+  // Личностный вопрос для развлечения — не основание менять подбор новостей.
+  // Таро, установка и кубик хранятся отдельно на сервере, таймер не запущен.
+  // Развлечения загружаются только для выбранного дня и не меняют адаптацию новостей.
   const shownProfile = profile;
   const showingProfile = profile;
   let zodiac: string | null = null;
@@ -244,6 +261,14 @@ export function App() {
   const previousSelected = shiftDaySafe(selected, -1);
   const nextSelected = shiftDaySafe(selected, 1, today);
   const adaptCount = newsView?.params.history.filter(e => e.action === 'rating').length ?? 0;
+  const retryLeisure = useCallback(async () => {
+    const date = currentDay.current;
+    setLeisureLoading(true); setLeisureError(null);
+    try { const result = await api<LeisureReading>(`/api/leisure/reading?date=${date}`); if (currentDay.current === date) setLeisure(result); }
+    catch (error) { if (currentDay.current === date) setLeisureError(error instanceof Error ? error.message : 'Не удалось загрузить развлечения дня'); }
+    finally { if (currentDay.current === date) setLeisureLoading(false); }
+  }, []);
+
   const retryDay = useCallback(async () => {
     const date = currentDay.current;
     setHabitsLoading(true); setHabitsError(null);
@@ -255,7 +280,7 @@ export function App() {
   return <div className="app-shell">
     <header className="topbar"><div className="topbar-inner">
       <a href="#top" className="brand" aria-label="Навигатор дня — начало"><span className="brand-mark"><Arrow /></span><span>Навигатор дня</span></a>
-      <nav className="top-links" aria-label="Разделы страницы"><a href="#day">Мой день</a><a href="#habits">Привычки</a><a href="#news">Новости</a></nav>
+      <nav className="top-links" aria-label="Разделы страницы"><a href="#day">Мой день</a><a href="#habits">Привычки</a><a href="#news">Новости</a><a href="#ritual">Для себя</a></nav>
       <button type="button" className="profile-button" onClick={() => setModal('profile')} disabled={!showingProfile && profileLoading}><span className="avatar" aria-hidden="true">{shownProfile?.birth_date ? 'М' : '＋'}</span><span className="profile-short">{shownProfile?.birth_date ? 'Профиль' : 'Настроить себя'}</span><Settings /></button>
     </div></header>
     <main className="page" id="top">
@@ -263,7 +288,8 @@ export function App() {
       {profileError && <div className="global-error"><Notice action={<button type="button" className="text-button" onClick={() => window.location.reload()}>Повторить</button>}>Профиль недоступен: {profileError} Остальные разделы можно открыть повторно.</Notice></div>}
       <section className="orientation" id="day"><div className="orientation-title"><span className="eyebrow">Карта вашего выпуска</span><p>Начните с маленькой победы над собой.</p></div><div className="orientation-steps"><a href="#habits"><span className="orientation-number">01</span><span><strong>Отметьте шаг</strong><small>для выбранного дня</small></span></a><a href="#news"><span className="orientation-number">02</span><span><strong>Настройте чтение</strong><small>интересы и оценки</small></span></a><button type="button" onClick={() => setModal('adaptation')}><span className="orientation-number">03</span><span><strong>Посмотрите, что влияет</strong><small>{adaptCount ? `оценок учтено: ${adaptCount}` : 'ваши интересы и оценки'}</small></span></button></div></section>
       <section className="board-top" aria-label="Календарь и привычки"><div id="calendar"><CalendarTile selected={selected} today={today} busy={selecting !== null} onSelect={date => void loadDay(date)} /></div><div id="habits"><HabitsTile selected={selected} habits={habits} loading={habitsLoading} error={habitsError ? { message: habitsError } : null} onReload={() => void retryDay()} notify={notify} onUpdate={value => setHabits(previous => ({ ...value, items: value.items.map(item => ({ ...item, history: previous?.items.find(old => old.id === item.id)?.history ?? item.history })) }))} onHistory={(id: number, dates: string[]) => setHabits(previous => previous ? { ...previous, items: previous.items.map(h => h.id === id ? { ...h, history: dates.length ? dates : h.history } : h) } : previous)} /></div></section>
-      <section className="news-layout" id="news" aria-labelledby="news-title"><NewsTile news={newsView} loading={newsLoading} error={newsError} active={activeArticle} onActive={(url: string | null) => setActiveArticle(url)} onRating={rate} onRefresh={refresh} onRetry={() => void loadNews(selected)} notify={notify} hasLocal={false} adapting={adapting} onAcceptRevision={acceptRevision} /><aside className="sidebar"><article className="card pulse-card"><span className="eyebrow">Подбор на вашей волне</span><h2>Больше <em>того, что важно.</em></h2><p>Ваши оценки настраивают подбор. У каждой новости вы увидите, за что она оказалась на этом месте.</p><button type="button" className="dark-button wide-button" disabled={!newsView} onClick={() => setModal('adaptation')}><Settings />Настройки подбора</button>{adapting && <span className="micro" role="status">Пересчитываем…</span>}<div className="pulse-example"><span>СЕЙЧАС В ВАШЕЙ ЛЕНТЕ</span><div><strong>{newsView?.params.weights.topics.culture ? 'Культура' : newsView?.params.weights.topics.science ? 'Наука и техника' : 'Ваша тема'}</strong><span className={`trend ${newsView?.params.updated_at && !newsView.params.revision ? 'neutral' : ''}`}>{newsView?.params.revision ? `${newsView.params.revision} изм.` : 'Нет оценки'}</span></div>{newsView && Object.entries(newsView.params.weights.categories).slice(0, 3).map(([name, value]) => <div className="signal-line" key={name}><span>{name}</span><span className="signal-track"><i style={{ width: `${Math.min(100, Math.abs(value) * 50)}%` }} /></span><small>{value > 0 ? '▲' : '▼'}</small></div>)}</div></article><article className="card notice-card"><div className="notice-card-title"><span className="spark" aria-hidden="true">✳</span><h3>Новости — это факты.<br /><em>Всё остальное — ритуал.</em></h3></div><p>Установка и гороскоп — для вдохновения, а не совет. Их карточки скоро присоединятся к вашей странице.</p><span className="micro">РАЗВЛЕЧЕНИЕ · НЕ ПРОГНОЗ</span></article></aside></section>
+      <section className="news-layout" id="news" aria-labelledby="news-title"><NewsTile news={newsView} loading={newsLoading} error={newsError} active={activeArticle} onActive={(url: string | null) => setActiveArticle(url)} onRating={rate} onRefresh={refresh} onRetry={() => void loadNews(selected)} notify={notify} hasLocal={false} adapting={adapting} onAcceptRevision={acceptRevision} /><aside className="sidebar"><article className="card pulse-card"><span className="eyebrow">Подбор на вашей волне</span><h2>Больше <em>того, что важно.</em></h2><p>Ваши оценки настраивают подбор. У каждой новости вы увидите, за что она оказалась на этом месте.</p><button type="button" className="dark-button wide-button" disabled={!newsView} onClick={() => setModal('adaptation')}><Settings />Настройки подбора</button>{adapting && <span className="micro" role="status">Пересчитываем…</span>}<div className="pulse-example"><span>СЕЙЧАС В ВАШЕЙ ЛЕНТЕ</span><div><strong>{newsView?.params.weights.topics.culture ? 'Культура' : newsView?.params.weights.topics.science ? 'Наука и техника' : 'Ваша тема'}</strong><span className={`trend ${newsView?.params.updated_at && !newsView.params.revision ? 'neutral' : ''}`}>{newsView?.params.revision ? `${newsView.params.revision} изм.` : 'Нет оценки'}</span></div>{newsView && Object.entries(newsView.params.weights.categories).slice(0, 3).map(([name, value]) => <div className="signal-line" key={name}><span>{name}</span><span className="signal-track"><i style={{ width: `${Math.min(100, Math.abs(value) * 50)}%` }} /></span><small>{value > 0 ? '▲' : '▼'}</small></div>)}</div></article><aside className="sidenote"><span className="sidebar-note-mark" aria-hidden="true">✦</span><div><span className="eyebrow">Заметка на полях</span><p>Читайте на своей волне.<br />Один день — один повод заметить хорошее.</p></div></aside></aside></section>
+      <LeisureTiles selected={selected} reading={leisure} loading={leisureLoading} error={leisureError} onReload={() => void retryLeisure()} onResult={value => setLeisure(value)} />
       <footer className="page-footer"><span>НАВИГАТОР ДНЯ <span className="footer-dot">·</span> ЛИЧНЫЙ РИТМ, А НЕ ГОНКА</span><span>Новости отКоммерсантъ, ТАСС, Ленты.ру и Хабра</span></footer>
     </main>
     {modal === 'profile' && shownProfile && <ProfileDialog profile={shownProfile} today={today} selected={selected} onClose={() => setModal(null)} notify={notify} onSaved={savedProfile} />}

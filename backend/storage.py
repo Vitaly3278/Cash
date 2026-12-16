@@ -23,6 +23,38 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._migrate()
         self._upgrade_columns()
+        self._upgrade_tarot_schema()
+
+    def _upgrade_tarot_schema(self) -> None:
+        """Старую схему с тремя позициями обновляем без потери уже вытянутых карт."""
+        with self.transaction() as db:
+            sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='tarot_draws'").fetchone()["sql"]
+            if "extra:%" in sql:
+                return
+            db.execute("ALTER TABLE tarot_draws RENAME TO tarot_draws_three_positions")
+            db.execute("""CREATE TABLE tarot_draws (
+                day TEXT NOT NULL, position TEXT NOT NULL CHECK(position IN ('up', 'core', 'ahead') OR position LIKE 'extra:%'),
+                card_index INTEGER NOT NULL CHECK(card_index BETWEEN 0 AND 21),
+                reversed INTEGER NOT NULL CHECK(reversed IN (0, 1)), drawn_at TEXT NOT NULL,
+                PRIMARY KEY (day, position), UNIQUE (day, card_index)
+            )""")
+            db.execute("INSERT INTO tarot_draws(day, position, card_index, reversed, drawn_at) SELECT day, position, card_index, reversed, drawn_at FROM tarot_draws_three_positions")
+            db.execute("DROP TABLE tarot_draws_three_positions")
+
+    def tarot_cards(self, chosen: date) -> list[dict]:
+        with self.transaction() as db:
+            cards = db.execute("SELECT position, card_index, reversed, drawn_at FROM tarot_draws WHERE day=? ORDER BY rowid", (chosen.isoformat(),)).fetchall()
+            return [dict(row) for row in cards]
+
+    def clear_tarot(self, chosen: date) -> None:
+        with self.transaction() as db:
+            db.execute("DELETE FROM tarot_draws WHERE day=?", (chosen.isoformat(),))
+            db.execute("DELETE FROM tarot_days WHERE day=?", (chosen.isoformat(),))
+
+    def last_die(self, chosen: date) -> int | None:
+        with self.transaction() as db:
+            row = db.execute("SELECT face FROM dice_rolls_events WHERE day=? ORDER BY id DESC LIMIT 1", (chosen.isoformat(),)).fetchone()
+            return row["face"] if row else None
 
     def _upgrade_columns(self) -> None:
         # Поля метаданных добавлены при разработке; старые снимки сохраняются,
@@ -35,13 +67,23 @@ class Store:
                     db.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
 
     @contextmanager
-    def transaction(self):
-        connection = sqlite3.connect(self.path, timeout=5)
+    def transaction(self, immediate: bool = False):
+        connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         try:
             connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 10000")
+            connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("PRAGMA foreign_keys = ON")
-            with connection:
+            connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+            try:
                 yield connection
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+            else:
+                if connection.in_transaction:
+                    connection.execute("COMMIT")
         finally:
             connection.close()
 
@@ -103,6 +145,30 @@ class Store:
                     article_url TEXT PRIMARY KEY REFERENCES articles(url) ON DELETE CASCADE,
                     proposal_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS tarot_days (
+                    day TEXT PRIMARY KEY,
+                    seed INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS tarot_draws (
+                    day TEXT NOT NULL,
+                    position TEXT NOT NULL CHECK(position IN ('up', 'core', 'ahead') OR position LIKE 'extra:%'),
+                    card_index INTEGER NOT NULL CHECK(card_index BETWEEN 0 AND 21),
+                    reversed INTEGER NOT NULL CHECK(reversed IN (0, 1)),
+                    drawn_at TEXT NOT NULL,
+                    PRIMARY KEY (day, position),
+                    UNIQUE (day, card_index)
+                );
+                CREATE TABLE IF NOT EXISTS dice_rolls (
+                    day TEXT NOT NULL,
+                    remaining INTEGER NOT NULL,
+                    PRIMARY KEY (day)
+                );
+                CREATE TABLE IF NOT EXISTS dice_rolls_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    day TEXT NOT NULL,
+                    face INTEGER NOT NULL CHECK(face BETWEEN 1 AND 6),
+                    rolled_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS adaptation_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,6 +281,44 @@ class Store:
                 fetched_at=:fetched_at, source_name=:source_name, source_category=:source_category,
                 source_feed_title=:source_feed_title WHERE url=:url""", {**proposal, "url": url})
             db.execute("DELETE FROM revisions WHERE article_url=?", (url,))
+
+    def tarot_day(self, chosen: date, seed: int) -> tuple[int, list[int]]:
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO tarot_days(day, seed) VALUES (?, ?)", (chosen.isoformat(), seed))
+            row = db.execute("SELECT seed FROM tarot_days WHERE day=?", (chosen.isoformat(),)).fetchone()
+            cards = [r["card_index"] for r in db.execute("SELECT card_index FROM tarot_draws WHERE day=? ORDER BY CASE position WHEN 'up' THEN 1 WHEN 'core' THEN 2 ELSE 3 END", (chosen.isoformat(),))]
+            return row["seed"], cards
+
+    def draw_tarot(self, chosen: date, default_seed: int, draw, moment: str) -> tuple[int, list[dict]]:
+        """Транзакция BEGIN IMMEDIATE защищает выбор карты от двух одновременных нажатий."""
+        day_key = chosen.isoformat()
+        with self.transaction(immediate=True) as db:
+            db.execute("INSERT OR IGNORE INTO tarot_days(day, seed) VALUES (?, ?)", (day_key, default_seed))
+            current = db.execute("SELECT seed FROM tarot_days WHERE day=?", (day_key,)).fetchone()["seed"]
+            stream = [row["card_index"] for row in db.execute("SELECT card_index FROM tarot_draws WHERE day=? ORDER BY rowid", (day_key,))]
+            if len(stream) >= 22:
+                cards = db.execute("SELECT position, card_index, reversed, drawn_at FROM tarot_draws WHERE day=? ORDER BY rowid", (day_key,))
+                return current, [dict(row) for row in cards]
+            got = draw(stream, current)
+            place = ("up", "core", "ahead")[len(stream)] if len(stream) < 3 else f"extra:{moment}:{len(stream)}"
+            db.execute("INSERT INTO tarot_draws(day, position, card_index, reversed, drawn_at) VALUES (?, ?, ?, ?, ?)",
+                       (day_key, place, got["card"]["index"], int(got["card"]["reversed"]), moment))
+            return current, [dict(row) for row in db.execute("SELECT position, card_index, reversed, drawn_at FROM tarot_draws WHERE day=? ORDER BY rowid", (day_key,))]
+
+    def dice_left(self, chosen: date) -> int:
+        with self.transaction() as db:
+            row = db.execute("SELECT remaining FROM dice_rolls WHERE day=?", (chosen.isoformat(),)).fetchone()
+            return row["remaining"] if row else 2
+
+    def take_die(self, chosen: date, face: int, moment: str) -> tuple[int, int, bool]:
+        with self.transaction(immediate=True) as db:
+            db.execute("INSERT OR IGNORE INTO dice_rolls(day, remaining) VALUES (?, 2)", (chosen.isoformat(),))
+            remaining = db.execute("SELECT remaining FROM dice_rolls WHERE day=?", (chosen.isoformat(),)).fetchone()["remaining"]
+            if remaining <= 0:
+                return 0, remaining, False
+            db.execute("UPDATE dice_rolls SET remaining=remaining-1 WHERE day=?", (chosen.isoformat(),))
+            db.execute("INSERT INTO dice_rolls_events(day, face, rolled_at) VALUES (?, ?, ?)", (chosen.isoformat(), face, moment))
+            return face, remaining-1, True
 
     def save_rating(self, url: str, params: dict | None, rating: str, signals: dict, created_at: str) -> None:
         with self.transaction() as db:

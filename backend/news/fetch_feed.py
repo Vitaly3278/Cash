@@ -57,7 +57,7 @@ class FeedClient:
             except FeedError as error:
                 store.save_feed_status(feed.url, False, str(error), checked_at)
             except Exception:
-                # Конкретная ошибка не должна остановить получение остальных лент или попасть в ответ.
+                # Ошибка обработки не должна останавливать остальные ленты.
                 store.save_feed_status(feed.url, False, "Не удалось обработать или сохранить ленту", checked_at)
 
         if not self.feeds:
