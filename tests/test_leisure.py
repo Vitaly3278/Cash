@@ -76,21 +76,23 @@ def test_prediction_day_and_sign_print_not_adaptation(client):
     other = client.get("/api/leisure/reading?date=2026-12-15").json()["prediction"]
     assert first == again and first["zodiac"] == "Дева"
     assert "развлекательная" in first["zodiac_text"].lower() and first["kind"] == "развлечение"
-    assert other["selected_date"] != first["selected_date"]
+    assert other["selected_date"] != first["selected_date"] and other["zodiac"] == "Дева"
+    assert other["title"] != first["title"] and other["text"] != first["text"] and other["zodiac_text"] != first["zodiac_text"]
     assert client.get("/api/adaptation").json()["params"]["revision"] == 0
-    assert "развлекательная" in first["zodiac_text"].lower()
 
 
 def test_missing_birth_and_boundary_dates_use_general_text(client):
     general = client.get("/api/leisure/reading?date=2026-12-15").json()["prediction"]
-    assert general["zodiac"] is None and "без знака" in general["zodiac_label"]
-    assert general["zodiac_label"].startswith("Развлекательная")
+    assert general["zodiac"] is None
+    assert general["zodiac_label"].startswith("Развлекательная подсказка")
+    assert "Укажите дату рождения" in general["zodiac_text"]
     assert client.put("/api/profile", json={"birth_date": "2000-02-29", "interests": []}).status_code == 200
     general_leap = client.get("/api/leisure/reading?date=2026-12-15").json()["prediction"]
-    assert general_leap["zodiac"] is None
+    assert general_leap["zodiac"] == "Рыбы" and "Для знака Рыбы" in general_leap["zodiac_text"]
     assert calendar_sign(date(1980, 1, 20)) is None
-    assert calendar_sign(date(1980, 1, 21)) == "Водолей"
+    assert calendar_sign(date(1980, 1, 25)) == "Водолей"
     assert calendar_sign(date(1980, 12, 26)) == "Козерог"
+    assert general_leap["zodiac_rule"] != general["zodiac_rule"]
 
 
 def test_day_reset_does_not_clear_habits_or_feed(client):

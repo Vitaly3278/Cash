@@ -211,7 +211,7 @@ def build_app(store_path: str | None = None, feed_client: FeedClient | None = No
         sign = calendar_sign(born)
         prediction = horoscope(chosen, born, sign)
         prediction["zodiac"] = sign
-        prediction["zodiac_label"] = f"Развлечение · группа по дате рождения: {sign}" if sign else "Развлекательная подсказка · без знака"
+        prediction["zodiac_label"] = f"Развлечение · знак по дате рождения: {sign}" if sign else "Развлекательная подсказка · дата у границы знака"
         cards = store.tarot_cards(chosen)
         return {"selected_date": chosen.isoformat(), "prediction": prediction, "tarot": tarot_view(chosen, cards),
                 "reset_available": len(cards) > 0,

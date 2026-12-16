@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, del, post, put, RequestError } from '../api';
-function birthHint(date: string): string {
-  try { return tropicalSunSign(date) ?? (Number(date.slice(0, 4)) < 1900 ? 'знак не рассчитываем до 1900 года' : ''); }
-  catch { return 'знак пока не рассчитан'; }
-}
 import { dayLabel, shortDay } from '../calendar';
 import { tropicalSunSign } from '../zodiac';
 import type { ApiFailure, Profile, ProfileInput, Topic } from '../types';
 import { Close } from './Icons';
 import { Notice } from './Notice';
+
+function birthHint(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const [, month, day] = date.split('-').map(Number);
+  const valid = new Date(Date.UTC(Number(date.slice(0, 4)), month - 1, day));
+  if (valid.getUTCMonth() !== month - 1 || valid.getUTCDate() !== day) return '';
+  try { return tropicalSunSign(date) ?? (Number(date.slice(0, 4)) >= 1900 ? 'знак у границы не определён по дате' : 'знак не рассчитываем для этой даты'); }
+  catch { return 'знак пока не рассчитан'; }
+}
 
 type Props = { profile: Profile; today: string; selected: string; onClose: () => void; notify: (value: string) => void; onSaved: (profile: Profile) => Promise<void> };
 

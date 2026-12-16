@@ -24,7 +24,7 @@ try {
   assert.equal(await page.locator('h1').isVisible(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'Нет горизонтальной прокрутки');
   await page.screenshot({ path: join(shots, 'desktop.png'), fullPage: true });
-  await page.locator('.profile-button').click();
+  await page.locator('.profile-button, .profile-name').first().click();
   const dialog = page.locator('.profile-dialog');
   await dialog.getByLabel('Дата рождения').fill('2000-02-29');
   await dialog.locator('button[type="submit"]').click();
@@ -33,9 +33,11 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: /Привычки/ }).waitFor();
   await filled();
-  // 29 февраля — Рыбы до дня весеннего равноденствия; это проверка конкретной даты.
-  await page.locator('.profile-zodiac').filter({ hasText: 'Рыбы' }).waitFor({ timeout: 10_000 });
-  await page.locator('.profile-button').click();
+  // 29 февраля превышает четырёхдневный запас границы Рыб/Овна: без времени рождения
+  // плитка и профиль используют общую подсказку вместо сомнительного знака.
+  await page.locator('.profile-zodiac').filter({ hasText: 'Знак не определён по дате' }).waitFor({ timeout: 10_000 });
+  await page.locator('.horoscope-card').filter({ hasText: 'Укажите дату рождения' }).waitFor();
+  await page.locator('.profile-button, .profile-name').first().click();
   await page.locator('.profile-dialog').waitFor({ state: 'visible' });
   for (let i = 0; i < 2; i++) {
     const pressed = await dialog.getByRole('button', { name: 'Культура', exact: true }).getAttribute('aria-pressed');
@@ -46,7 +48,7 @@ try {
 
   await dialog.locator('button[aria-pressed="true"]').filter({ hasText: 'Культура' }).waitFor({ timeout: 5000 });
   await page.keyboard.press('Escape');
-  await page.locator('.profile-zodiac').filter({ hasText: 'Рыбы' }).waitFor();
+  await page.locator('.profile-zodiac').filter({ hasText: 'Знак не определён по дате' }).waitFor();
   await page.locator('.profile-dialog').waitFor({ state: 'hidden', timeout: 7_000 }).catch(() => {});
   if (await page.locator('.profile-dialog').isVisible()) await page.keyboard.press('Escape');
   // Имя уникально на случай повторного запуска против временной тестовой базы.

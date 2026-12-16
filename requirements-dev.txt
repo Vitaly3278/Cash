@@ -1,0 +1,6 @@
+# Зафиксированные окружения, проверенные вместе с приложением.
+# Установка без uv: .venv/bin/python -m pip install --constraint requirements-dev.txt -e .
+fastapi==0.168.1
+uvicorn==0.58.0
+httpx==0.29.0
+pytest==9.2.0
